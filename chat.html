@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Chat com IA Real</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #0f172a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .chat-container {
+    width: 100%;
+    max-width: 480px;
+    background: #1e293b;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+    display: flex;
+    flex-direction: column;
+    height: 680px;
+  }
+  .chat-header {
+    background: #7c3aed;
+    color: white;
+    padding: 14px 18px;
+  }
+  .chat-header .title {
+    font-weight: 700;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
+  .config-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .config-row select, .config-row input {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: white;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12.5px;
+    outline: none;
+  }
+  .config-row select option { color: #1e293b; }
+  .config-row input {
+    flex: 1;
+    min-width: 160px;
+  }
+  .config-row input::placeholder { color: rgba(255,255,255,0.6); }
+  .save-btn {
+    background: white;
+    color: #7c3aed;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .status-line {
+    font-size: 11px;
+    color: rgba(255,255,255,0.75);
+    margin-top: 6px;
+  }
+  .chat-messages {
+    flex: 1;
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg {
+    max-width: 82%;
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .msg.bot { background: #334155; color: #f1f5f9; align-self: flex-start; border-bottom-left-radius: 2px; }
+  .msg.user { background: #7c3aed; color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+  .msg.system { background: transparent; color: #94a3b8; align-self: center; font-size: 12px; font-style: italic; }
+  .typing { display: flex; gap: 4px; padding: 10px 14px; }
+  .typing span {
+    width: 6px; height: 6px; border-radius: 50%; background: #94a3b8;
+    animation: blink 1.2s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
+  .chat-input {
+    display: flex;
+    border-top: 1px solid #334155;
+    padding: 12px;
+    gap: 8px;
+  }
+  .chat-input input {
+    flex: 1;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: white;
+    font-size: 14px;
+    outline: none;
+  }
+  .chat-input button {
+    background: #7c3aed;
+    border: none;
+    border-radius: 8px;
+    padding: 0 18px;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .chat-input button:disabled { background: #475569; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+<div class="chat-container">
+  <div class="chat-header">
+    <div class="title"><div class="dot"></div> Chat com IA Real</div>
+    <div class="config-row">
+      <select id="provider">
+        <option value="openai">OpenAI (GPT)</option>
+        <option value="anthropic">Anthropic (Claude)</option>
+      </select>
+      <input type="text" id="apiUrl" placeholder="Endereço da sua API (ex: https://minha-api.onrender.com)">
+      <button class="save-btn" onclick="salvarConfig()">Salvar</button>
+    </div>
+    <div class="status-line" id="statusLine">Nenhum endereço de API configurado ainda.</div>
+  </div>
+
+  <div class="chat-messages" id="messages"></div>
+
+  <div class="chat-input">
+    <input type="text" id="userInput" placeholder="Digite sua mensagem..." autocomplete="off">
+    <button id="sendBtn" onclick="enviarMensagem()">Enviar</button>
+  </div>
+</div>
+
+<script>
+/*
+  ==========================================================================
+  CHAT — agora falando com a SUA API própria, não direto com OpenAI/Anthropic
+  ==========================================================================
+
+  Como funciona agora:
+  Este chat NÃO guarda mais nenhuma chave de API. Em vez disso, ele
+  manda a mensagem para o endereço da SUA API (aquela que você vai
+  hospedar no Render, seguindo o GUIA-PUBLICAR.md).
+
+  Essa API própria é quem guarda a chave da OpenAI/Anthropic em segurança
+  e faz a chamada de verdade para a IA.
+
+  Fluxo completo:
+  Este chat → sua API (Render) → OpenAI/Anthropic → sua API → este chat
+*/
+
+let config = {
+  provider: "openai",
+  apiUrl: ""
+};
+
+let historico = [];
+
+function salvarConfig() {
+  config.provider = document.getElementById("provider").value;
+  config.apiUrl = document.getElementById("apiUrl").value.trim().replace(/\/$/, "");
+
+  const status = document.getElementById("statusLine");
+  if (!config.apiUrl) {
+    status.textContent = "Nenhum endereço de API configurado ainda.";
+    return;
+  }
+  status.textContent = "Conectado a " + config.apiUrl + " usando " + (config.provider === "openai" ? "OpenAI" : "Anthropic") + ".";
+  adicionarMensagem("Configuração salva. Pode mandar sua mensagem.", "system");
+}
+
+function adicionarMensagem(texto, tipo) {
+  const container = document.getElementById("messages");
+  const div = document.createElement("div");
+  div.className = "msg " + tipo;
+  div.textContent = texto;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return div;
+}
+
+function mostrarDigitando() {
+  const container = document.getElementById("messages");
+  const div = document.createElement("div");
+  div.className = "msg bot typing";
+  div.id = "typingIndicator";
+  div.innerHTML = "<span></span><span></span><span></span>";
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function removerDigitando() {
+  const el = document.getElementById("typingIndicator");
+  if (el) el.remove();
+}
+
+async function enviarMensagem() {
+  const input = document.getElementById("userInput");
+  const texto = input.value.trim();
+  if (!texto) return;
+
+  if (!config.apiUrl) {
+    adicionarMensagem("Configure o endereço da sua API acima antes de conversar.", "system");
+    return;
+  }
+
+  adicionarMensagem(texto, "user");
+  historico.push({ role: "user", content: texto });
+  input.value = "";
+
+  document.getElementById("sendBtn").disabled = true;
+  mostrarDigitando();
+
+  try {
+    const resposta = await fetch(config.apiUrl + "/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: config.provider,
+        messages: historico
+      })
+    });
+
+    const dados = await resposta.json();
+
+    if (!resposta.ok) {
+      throw new Error(dados.erro || "Erro desconhecido na API.");
+    }
+
+    removerDigitando();
+    adicionarMensagem(dados.resposta, "bot");
+    historico.push({ role: "assistant", content: dados.resposta });
+
+  } catch (erro) {
+    removerDigitando();
+    adicionarMensagem("Ocorreu um erro: " + erro.message, "system");
+    console.error(erro);
+  } finally {
+    document.getElementById("sendBtn").disabled = false;
+  }
+}
+
+document.getElementById("userInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") enviarMensagem();
+});
+
+adicionarMensagem("Bem-vindo! Cole o endereço da sua API (do Render) acima e clique em Salvar para começar.", "system");
+</script>
+
+</body>
+</html>

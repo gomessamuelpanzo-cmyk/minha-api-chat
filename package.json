@@ -1,0 +1,16 @@
+{
+  "name": "minha-api-chat",
+  "version": "1.0.0",
+  "description": "Backend simples que protege a chave de API de IA (OpenAI/Anthropic) e serve de ponte para o chat.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "cors": "^2.8.5"
+  }
+}
